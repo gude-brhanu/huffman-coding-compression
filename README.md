@@ -36,6 +36,7 @@ g++ -std=c++17 -O2 -Wall -Wextra -o huffman huffman.cpp
 ```bash
 ./huffman                              # demo on a built-in sentence
 ./huffman demo "any text"              # demo on your own text
+./huffman analyze "AAAAABBC"           # Part 6: complexity and efficiency analysis
 ./huffman compress   input.txt out.huf # compress a file
 ./huffman decompress out.huf back.txt  # decompress a file
 ```
@@ -86,9 +87,10 @@ Let n = input bytes, k = distinct byte values (k <= 256).
 | Phase | Time | Extra space |
 | --- | --- | --- |
 | Count frequencies | O(n) | O(1) (256 counters) |
+| Create leaves and insert into heap | O(k log k) | O(k) |
 | Build tree | O(k log k) | O(k) |
 | Assign codes | O(k) | O(k) |
-| Encode | O(n + output bits) | O(output) |
+| Encode | O(n + L), where L is encoded bit length | O(output) |
 | Decode | O(output bits), one bit per step | O(output) |
 
 Since k is bounded by 256, the tree phases are effectively constant; total
@@ -113,6 +115,20 @@ Header size = 14 + 5k bytes. Frequencies are limited to 32 bits (inputs of
 ---
 
 ## 6. Compression efficiency
+
+Run `./huffman analyze "AAAAABBC"` to print the Part 6 analysis: input size,
+distinct symbols, encoded payload length, complexity, payload-only compression
+ratio and space saving, and the same metrics including the HUF1 header.
+
+Compression ratio is compressed size divided by original size. Space saving is
+`(original size - compressed size) / original size * 100%`. The analysis
+reports payload-only figures separately from total file size because the
+frequency-table header can outweigh payload savings on small inputs.
+
+For `AAAAABBC`, the original is 8 bytes (64 bits) and the Huffman payload is
+11 bits. Payload-only compression ratio is `11 / 64 = 0.171875`, for 82.81%
+space saving. The HUF1 header is 29 bytes for these three symbols, so the full
+compressed file is larger than this small input.
 
 ### Theory
 
