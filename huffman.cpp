@@ -279,6 +279,86 @@ void report(const Bytes& data) {
 }
 
 // ---------------------------------------------------------------------------
+// STEP 6: Efficiency and Complexity Analysis (Part 6 — Gude Birhanu).
+// Computes Compression Ratio (CR) and Space Saving Percentage (SS) for both
+// payload-only and full HUF1 output, alongside time/space complexity bounds.
+// ---------------------------------------------------------------------------
+struct EfficiencyMetrics {
+    std::size_t n = 0;                 // total input characters/bytes
+    std::size_t k = 0;                 // distinct characters/symbols
+    std::uint64_t originalBits = 0;
+    std::uint64_t encodedBits = 0;     // L: encoded payload bit length
+    std::size_t headerBytes = 0;
+    std::size_t totalBytes = 0;
+    double payloadCR = 0.0;            // Compressed bits / Original bits
+    double payloadSS = 0.0;            // (Original - Compressed) / Original * 100
+    double totalCR = 0.0;              // Total compressed bytes / Original bytes
+    double totalSS = 0.0;              // (Original - Total compressed) / Original * 100
+};
+
+EfficiencyMetrics computeEfficiencyMetrics(const Bytes& data) {
+    EfficiencyMetrics m;
+    m.n = data.size();
+    m.originalBits = static_cast<std::uint64_t>(m.n) * 8;
+
+    FreqTable freq = countFrequencies(data);
+    HuffmanTree tree(freq);
+    for (int s = 0; s < 256; ++s) {
+        if (freq[s] > 0) {
+            ++m.k;
+            m.encodedBits += freq[s] * static_cast<std::uint64_t>(tree.codes()[s].size());
+        }
+    }
+
+    Bytes packed = compress(data);
+    m.headerBytes = 14 + 5 * m.k;
+    m.totalBytes = packed.size();
+
+    if (m.originalBits > 0) {
+        m.payloadCR = static_cast<double>(m.encodedBits) / static_cast<double>(m.originalBits);
+        m.payloadSS = (1.0 - m.payloadCR) * 100.0;
+        m.totalCR = static_cast<double>(m.totalBytes) / static_cast<double>(m.n);
+        m.totalSS = (1.0 - m.totalCR) * 100.0;
+    }
+    return m;
+}
+
+void analyzeEfficiency(const Bytes& data) {
+    EfficiencyMetrics m = computeEfficiencyMetrics(data);
+
+    std::cout << "\n=== Efficiency and Complexity Analysis ===\n"
+              << "Input size (n)       : " << m.n << " characters (" << m.originalBits << " bits)\n"
+              << "Distinct symbols (k) : " << m.k << '\n'
+              << "Encoded length (L)   : " << m.encodedBits << " bits\n\n"
+              << "Time Complexity:\n"
+              << "  Read & count frequencies : O(n)\n"
+              << "  Leaf nodes & heap build  : O(k)\n"
+              << "  Construct Huffman Tree   : O(k log k)\n"
+              << "  Generate Huffman Codes   : O(k)\n"
+              << "  Encode / Decode text     : O(n) / O(L)\n"
+              << "  Overall Time Complexity  : O(n + k log k)\n\n"
+              << "Space Complexity:\n"
+              << "  Auxiliary Space          : O(k) (frequencies, tree nodes, codes)\n"
+              << "  Encoded Output           : proportional to L\n\n"
+              << std::fixed << std::setprecision(6)
+              << "Compression Efficiency (Payload-Only):\n"
+              << "  Compression Ratio (CR)   : " << m.payloadCR << '\n'
+              << std::setprecision(2)
+              << "  Space Saving (SS)        : " << m.payloadSS << "%\n\n"
+              << std::setprecision(6)
+              << "Compression Efficiency (With HUF1 Header = " << m.headerBytes << " bytes):\n"
+              << "  Total Compressed Size    : " << m.totalBytes << " bytes\n"
+              << "  Compression Ratio (CR)   : " << m.totalCR << '\n'
+              << std::setprecision(2)
+              << "  Space Saving (SS)        : " << m.totalSS << "%\n";
+
+    if (m.totalBytes >= m.n && m.n > 0) {
+        std::cout << "  Note: For small inputs, header metadata overhead (" << m.headerBytes
+                  << " bytes) exceeds payload savings.\n";
+    }
+}
+
+// ---------------------------------------------------------------------------
 Bytes readFile(const std::string& path) {
     std::ifstream f(path, std::ios::binary);
     if (!f) throw std::runtime_error("cannot open " + path);
@@ -312,6 +392,9 @@ int main(int argc, char** argv) {
         if (mode == "demo") {
             std::string text = argc > 2 ? argv[2] : "this is an example of a huffman tree";
             report(Bytes(text.begin(), text.end()));
+        } else if (mode == "analyze") {
+            std::string text = argc > 2 ? argv[2] : "AAAAABBC";
+            analyzeEfficiency(Bytes(text.begin(), text.end()));
         } else if (mode == "compress" && argc == 4) {
             Bytes in = readFile(argv[2]), out = compress(in);
             writeFile(argv[3], out);
@@ -320,7 +403,7 @@ int main(int argc, char** argv) {
             writeFile(argv[3], decompress(readFile(argv[2])));
             std::cout << "done\n";
         } else {
-            std::cerr << "usage: huffman [demo [text] | compress in out | decompress in out]\n";
+            std::cerr << "usage: huffman [demo [text] | analyze [text] | compress in out | decompress in out]\n";
             return 1;
         }
     } catch (const std::exception& e) {
